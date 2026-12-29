@@ -1,97 +1,83 @@
-import { Box, Button, styled, Typography,Stack, Hidden } from "@mui/material";
-import { Container } from "@mui/system";
-import React from "react";
-import EventsCarousal from '../components/EventsCarousel'
-import heroImg from "../assets/images/cricket-tournament.png";
-import CustomButton from "../components/CustomButton";
-import TournamentsSection from "../components/TournamentsSection";
-import { useNavigate } from "react-router-dom";
+import { useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import TournamentCard from '../components/TournamentCard';
+import { useTournaments } from '../hooks/useTournaments';
+import { SPORT_NAMES } from '../lib/sports';
+import { spotsLeft } from '../lib/format';
 
-const Hero = () => {
+const Tournaments = () => {
+  const { tournaments, entries, loading, error } = useTournaments();
+  const [params, setParams] = useSearchParams();
+  const sport = params.get('sport') || '';
+  const q = params.get('q') || '';
+  const open = params.get('open') === '1';
+  const sort = params.get('sort') || 'date';
 
-  const navigate=useNavigate();
+  const set = (key, value) => {
+    const next = new URLSearchParams(params);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    setParams(next, { replace: true });
+  };
 
-  const handleClick=()=>{
-    window.scrollTo(0, 1200);
-  }
-  const CustomBox = styled(Box)(({ theme }) => ({
-    display: "flex",
-    justifyContent: "center",
-    gap: theme.spacing(5),
-    marginTop: theme.spacing(3),
-    [theme.breakpoints.down("md")]: {
-      flexDirection: "column",
-      alignItems: "center",
-      textAlign: "center",
-    },
-  }));
-
-  const Title = styled(Typography)(({ theme }) => ({
-    fontSize: "64px",
-    color: "#1adaa7",
-    fontWeight: "bold",
-    margin: theme.spacing(4, 0, 4, 0),
-    [theme.breakpoints.down("sm")]: {
-      fontSize: "40px",
-    },
-  }));
+  const shown = useMemo(() => {
+    const text = q.trim().toLowerCase();
+    const list = tournaments.filter(
+      (t) =>
+        (!sport || t.sport === sport) &&
+        (!open || spotsLeft(t) > 0) &&
+        (!text || [t.name, t.city, t.state, t.venue, t.sport].join(' ').toLowerCase().includes(text))
+    );
+    return sort === 'fee' ? [...list].sort((a, b) => a.fee - b.fee) : list;
+  }, [tournaments, sport, q, open, sort]);
 
   return (
-    <Box sx={{minHeight: "80vh" }}>
-      <Container>
-        <CustomBox>
-          <Box sx={{ flex: "1" }}>
-            <Typography
-              variant="body2"
-              sx={{
-                fontSize: "18px",
-                color: "white",
-                fontWeight: "500",
-                mt: 10,
-                mb: 4,
-              }}
-            >
-              Discover Your Next Challenge
-            </Typography>
-            <Typography  sx={{color:"#1adaa7",fontWeight:"bold",fontFamily:"sans-serif",fontSize:{lg:"3.5rem",sm:"2rem",xs:"1.5rem"}}}>Compete, Conquer, and Connect</Typography>
-            <Typography
-              variant="body2"
-              sx={{ fontSize: "18px", color: "white", my: 4 }}
-            >
-             We provides a dynamic platform for athletes of all levels
-            to come together and compete in a variety of sports tournaments
-            </Typography>
-            <Stack direction='row' spacing={2} mt={10}>
-            <CustomButton
-              backgroundColor="#3392FF"
-              color="#fff"
-              buttonText="Explore Now"
-              onClickFunction={handleClick}
-            />
-            <CustomButton
-              backgroundColor="#3392FF"
-              color="#fff"
-              buttonText="Organise Tournaments"
-              onClickFunction={()=>{navigate('/organise-tournament')}}
-            />
-            </Stack>
-          </Box>
+    <div className="wrap page">
+      <h1>Tournaments</h1>
 
-          <Hidden mdDown>    
-          <Box sx={{ flex: "1.25" }}>
-            <img
-              src={heroImg}
-              alt="heroImg"
-              style={{ maxWidth: "80%", marginBottom: "2rem" }}
-            />
-          </Box>
-          </Hidden>
-        </CustomBox>
-      </Container>
-      <EventsCarousal/>
-      <TournamentsSection/>
-    </Box>
+      <div className="filters">
+        <label className="grow">
+          <span>City, venue or event</span>
+          <input type="search" value={q} onChange={(e) => set('q', e.target.value)} placeholder="Try Pune" />
+        </label>
+        <label>
+          <span>Sport</span>
+          <select value={sport} onChange={(e) => set('sport', e.target.value)}>
+            <option value="">Any sport</option>
+            {SPORT_NAMES.map((s) => <option key={s}>{s}</option>)}
+          </select>
+        </label>
+        <label>
+          <span>Sort by</span>
+          <select value={sort} onChange={(e) => set('sort', e.target.value === 'date' ? '' : e.target.value)}>
+            <option value="date">Soonest first</option>
+            <option value="fee">Lowest fee first</option>
+          </select>
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={open} onChange={(e) => set('open', e.target.checked ? '1' : '')} />
+          <span>Only with spots left</span>
+        </label>
+      </div>
+
+      {error && <p className="notice">{error}</p>}
+      <p className="count" role="status">
+        {loading ? 'Loading tournaments…' : `${shown.length} ${shown.length === 1 ? 'tournament' : 'tournaments'}`}
+      </p>
+
+      {!loading && !error && shown.length === 0 && (
+        <div className="empty">
+          <h2>Nothing matches those filters</h2>
+          <p>Try another city or sport.</p>
+          <button type="button" className="btn btn-ink" onClick={() => setParams({}, { replace: true })}>Clear filters</button>
+        </div>
+      )}
+
+      <div className="grid">
+        {shown.map((t) => <TournamentCard key={t.id} tournament={t} joined={entries.includes(t.id)} />)}
+      </div>
+    </div>
   );
 };
 
-export default Hero;
+export default Tournaments;

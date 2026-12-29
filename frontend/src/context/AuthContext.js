@@ -1,34 +1,35 @@
-import { createContext,useEffect,useReducer } from "react";
+import { createContext, useContext, useMemo, useState } from 'react';
 
-export const AuthContext=createContext()
+const KEY = 'ss.user';
+const AuthContext = createContext(null);
 
-export const authReducer=(state,action)=>{
-    switch(action.type)
-    {
-        case "LOGIN":
-            return { user:action.payload}
-        case "LOGOUT":
-            return { user: null}
-        default:
-            return state    
-    }
-}
+const savedUser = () => {
+  try {
+    return JSON.parse(localStorage.getItem(KEY));
+  } catch {
+    return null;
+  }
+};
 
-export const AuthContextProvider =({children})=>{
-    const[state,dispatch] = useReducer(authReducer,{user:null})
+export const AuthProvider = ({ children }) => {
+  const [user, setUser] = useState(savedUser);
 
-    useEffect(()=>{
-        const user=JSON.parse(localStorage.getItem('user'))
-        if(user)
-        {
-            dispatch({type:'LOGIN',payload:user})
-        }
-    },[])
+  const value = useMemo(
+    () => ({
+      user,
+      signIn: (next) => {
+        localStorage.setItem(KEY, JSON.stringify(next));
+        setUser(next);
+      },
+      signOut: () => {
+        localStorage.removeItem(KEY);
+        setUser(null);
+      },
+    }),
+    [user]
+  );
 
-    console.log('AuthContext: ',state)
-    return(
-        <AuthContext.Provider value={{...state,dispatch}}>
-            {children}
-        </AuthContext.Provider>
-    )
-}
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+};
+
+export const useAuth = () => useContext(AuthContext);

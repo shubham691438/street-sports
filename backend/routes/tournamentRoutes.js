@@ -1,48 +1,31 @@
-var express = require('express');
-const router = express.Router();
-const { 
-    getTournaments,
-    getTournament,
-    createTournament,
-    deleteTournament,
-    updateTournament,
-    registerUserForTournament,
-    checkRegistrationStatus,
-    getCurrentTournaments
- } =require('../controllers/tournamentController.js') 
+const express = require('express')
+const { requireAuth, readUser } = require('../middleware/requireAuth')
+const {
+  checkId,
+  getTournaments,
+  getTournament,
+  createTournament,
+  updateTournament,
+  deleteTournament,
+  register,
+  cancelRegistration,
+  getMyEntries,
+} = require('../controllers/tournamentController')
 
-//post request to create new tournament
-router.post('/',createTournament)
+const router = express.Router()
 
-//to get all tournamnets
-router.get('/',getTournaments)
- 
+// anyone can look
+router.get('/', readUser, getTournaments)
+router.get('/mine/entries', requireAuth, getMyEntries)
+router.get('/:id', checkId, readUser, getTournament)
 
-//check registration status of a user for a tournament
-router.post('/registration-status',checkRegistrationStatus)
+// signed-in users can take part and organise
+router.post('/', requireAuth, createTournament)
+router.post('/:id/register', checkId, requireAuth, register)
+router.delete('/:id/register', checkId, requireAuth, cancelRegistration)
 
-//register user for a tournament
- // id is tournament id 
- router.patch('/register',registerUserForTournament)
+// only the owner can change a tournament
+router.patch('/:id', checkId, requireAuth, updateTournament)
+router.delete('/:id', checkId, requireAuth, deleteTournament)
 
- //send an array of tournaments in which user is taking part
- router.post('/current-tournaments',getCurrentTournaments)
-
- //to get one tournament by id
-router.get('/:id',getTournament)
-
- //to delete a tournament by id
- router.delete('/:id',deleteTournament)
-
-
- // to update a tournamnet by id
- router.patch('/:id',updateTournament)
-
-
- 
-
-
-
-
-
- module.exports = router;
+module.exports = router

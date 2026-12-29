@@ -1,233 +1,120 @@
 const mongoose = require('mongoose')
-const {Tournament,Participant} = require('../models/TournamentModel')
-const User=require('../models/UserModel')
+const { Tournament } = require('../models/TournamentModel')
+const User = require('../models/UserModel')
 
-//to get all the tournaments
-const getTournaments = async(req,res)=>{
-    try{
-        const tournaments = await Tournament.find({})
-        res.status(200).json(tournaments)
-    }
-    catch (err){
-        res.status(501).json({error:err.message})
-    }
+const EDITABLE = [
+  'name', 'description', 'sport', 'poster', 'district', 'state', 'venue', 'schedule',
+  'organizer', 'rules', 'eligibility_criteria', 'participation_fee', 'prize_pool', 'audience',
+]
 
+const pick = (body) =>
+  Object.fromEntries(EDITABLE.filter((key) => body[key] !== undefined).map((key) => [key, body[key]]))
+
+// Never send the list of registered users to the browser, only how many there are
+const present = (tournament, userId) => {
+  const { owner, participants, ...rest } = tournament.toObject()
+  return {
+    ...rest,
+    participants: {
+      total: participants?.total || 0,
+      registered_count: participants?.registered?.length || 0,
+    },
+    mine: Boolean(userId && owner && owner.equals(userId)),
+  }
 }
 
-//to get a single tournament
-const getTournament =async(req,res)=>{
+// Express 4 does not catch errors from async handlers
+const handle = (fn) => (req, res, next) => fn(req, res).catch(next)
 
-    const {id}=req.params
-    
-    if(!mongoose.Types.ObjectId.isValid(id))
-    {
-        return res.status(501).json({error:err.message})
-    }
+const checkId = (req, res, next) =>
+  mongoose.Types.ObjectId.isValid(req.params.id)
+    ? next()
+    : res.status(404).json({ error: 'No such tournament exists' })
 
-    const tournament=await Tournament.findById(id)
-    
-    if(!tournament)
-    {
-        return res.status(404).json({error:'No such tournament exist'})
-    }
+const getTournaments = handle(async (req, res) => {
+  const tournaments = await Tournament.find({}).sort({ 'schedule.start_date': 1 })
+  res.json(tournaments.map((t) => present(t, req.user?._id)))
+})
 
-    res.status(200).json(tournament)
-   
-}
+const getTournament = handle(async (req, res) => {
+  const tournament = await Tournament.findById(req.params.id)
+  if (!tournament) return res.status(404).json({ error: 'No such tournament exists' })
+  res.json(present(tournament, req.user?._id))
+})
 
-
-//to post a new tournament
-const createTournament=async(req,res)=>{
-    try{
-        var tournament = new Tournament({
-            name: req.body.name,
-            description:req.body.description,
-            sport:req.body.sport,
-            poster: req.body.poster,
-            district: req.body.district,
-            state: req.body.state,
-            schedule: {
-                start_date: req.body.schedule.start_date,
-                end_date: req.body.schedule.end_date,
-                duration: req.body.schedule.duration
-            },
-            organizer: {
-                name: req.body.organizer.name,
-                email: req.body.organizer.email,
-                phone: req.body.organizer.phone,
-                contact_person: req.body.organizer.contact_person,
-                social_media: {
-                    facebook: req.body.organizer.social_media.facebook,
-                    twitter: req.body.organizer.social_media.twitter,
-                    instagram: req.body.organizer.social_media.instagram
-                }
-            },
-            participants: {
-                total: req.body.participants.total,
-                registered: req.body.participants.registered,
-            },
-            rules:req.body.rules,
-            eligibility_criteria:req.body.eligibility_criteria,
-            participation_fee:req.body.participation_fee,
-            prize_pool:{
-                first_place: req.body.prize_pool["first_place"],
-                second_place: req.body.prize_pool["second_place"],
-                third_place: req.body.prize_pool["third_place"]
-            },
-            audience: {
-                no_of_audience: req.body.audience.no_of_audience,
-                fee: req.body.audience.fee
-            }
-        });
-        
-        await tournament.save()
-        res.status(200).json({msg:"tournmanents details added successfully"})
-    }
-    catch(err){
-       
-            res.status(500).json({error:"all star maked  field must with filled correctly"})
-        
-    }
-   
-}
-
-
-
-//to delete a tournament
-const deleteTournament= async(req,res)=>{
-    const {id}=req.params
-    
-    if(!mongoose.Types.ObjectId.isValid(id))
-    {
-        return res.status(501).json({error:err.message})
-    }
-
-    const tournament=await Tournament.findOneAndDelete({_id:id})
-    
-    if(!tournament)
-    {
-        return res.status(404).json({error:'No such tournament exist'})
-    }
-
-    res.status(200).json({msg:"tounament deleted successfully"})
-
-}
-
-
-//to update a tournament
-const updateTournament= async(req,res)=>{
-    const {id}=req.params
-    
-    if(!mongoose.Types.ObjectId.isValid(id))
-    {
-        return res.status(501).json({error:err.message})
-    }
-
-    const tournament=await Tournament.findOneAndUpdate({_id:id},{
-        ...req.body
+const createTournament = handle(async (req, res) => {
+  const total = Number(req.body.participants?.total)
+  if (!Number.isInteger(total) || total < 2) {
+    return res.status(400).json({ error: 'Allow at least 2 entries' })
+  }
+  try {
+    const tournament = await Tournament.create({
+      ...pick(req.body),
+      owner: req.user._id,
+      participants: { total, registered: [] },
     })
-    
-    if(!tournament)
+    res.status(201).json(present(tournament, req.user._id))
+  } catch (err) {
+    if (err.name !== 'ValidationError') throw err
+    res.status(400).json({ error: 'Please fill in all the required fields correctly' })
+  }
+})
+
+const updateTournament = handle(async (req, res) => {
+  const tournament = await Tournament.findOneAndUpdate(
+    { _id: req.params.id, owner: req.user._id },
+    { $set: pick(req.body) },
+    { new: true, runValidators: true }
+  )
+  if (!tournament) return res.status(404).json({ error: 'You can only change your own tournaments' })
+  res.json(present(tournament, req.user._id))
+})
+
+const deleteTournament = handle(async (req, res) => {
+  const tournament = await Tournament.findOneAndDelete({ _id: req.params.id, owner: req.user._id })
+  if (!tournament) return res.status(404).json({ error: 'You can only delete your own tournaments' })
+  await User.updateMany({}, { $pull: { current_tournament_id: tournament._id } })
+  res.json({ msg: 'Tournament deleted' })
+})
+
+// The capacity check and the update happen in one query, so two people
+// can't take the last spot at the same time
+const register = handle(async (req, res) => {
+  const tournament = await Tournament.findOneAndUpdate(
     {
-        return res.status(404).json({error:'No such tournament exist'})
-    }
+      _id: req.params.id,
+      'participants.registered': { $ne: req.user._id },
+      $expr: { $lt: [{ $size: { $ifNull: ['$participants.registered', []] } }, '$participants.total'] },
+    },
+    { $push: { 'participants.registered': req.user._id } },
+    { new: true }
+  )
+  if (!tournament) {
+    return res.status(409).json({ error: 'This tournament is full, or you are already registered' })
+  }
+  await User.updateOne({ _id: req.user._id }, { $addToSet: { current_tournament_id: tournament._id } })
+  res.json(present(tournament, req.user._id))
+})
 
-    res.status(200).json({msg:"tounament Updated successfully"})
-}
+const cancelRegistration = handle(async (req, res) => {
+  await Tournament.updateOne({ _id: req.params.id }, { $pull: { 'participants.registered': req.user._id } })
+  await User.updateOne({ _id: req.user._id }, { $pull: { current_tournament_id: req.params.id } })
+  res.json({ msg: 'Registration cancelled' })
+})
 
-//register user for a tournament
-const registerUserForTournament=async(req,res)=>{
-    try {
+const getMyEntries = handle(async (req, res) => {
+  const user = await User.findById(req.user._id).select('current_tournament_id')
+  res.json({ ids: user.current_tournament_id })
+})
 
-        const tournament_id=req.body.tournament_id
-        const user_id=req.body.user_id
-        
-        //checking if user is already registerered for tournamnent
-        const tournament=await Tournament.findById(tournament_id)
-        const registeredUsers=tournament.participants.registered
-        
-        if(registeredUsers.includes(user_id))
-        {
-            throw Error("User already registered for the tournament")
-        }
-
-        // add the user's id to the tournament's participants array
-         await Tournament.findByIdAndUpdate(
-          tournament_id,
-          { $push: { "participants.registered": user_id} },
-          { new: true }
-        );
-
-        //add the tournament 's id into user data
-        await User.findByIdAndUpdate(
-            user_id,
-            {
-                $push:{"current_tournament_id":tournament_id}
-            },
-            {new:true}
-        )
-    
-        // send a success response with the updated tournament document
-        res.status(200).json({ message: 'User registered for tournament successfully',tournament});
-      } catch (err) {
-        console.error('Error:', err);
-    
-        // send an error response
-        res.status(500).json({ error: err.message });
-      }
-}
-
-//check registration status of a user for a tournament
-const checkRegistrationStatus=async(req,res)=>{
-    try {
-
-        const tournament_id=req.body.tournament_id
-        const user_id=req.body.user_id
-        
-        //checking if user is already registerered for tournamnent
-        const tournament=await Tournament.findById(tournament_id)
-        const registeredUsers=tournament.participants.registered
-        
-        if(registeredUsers.includes(user_id))
-        {
-            res.status(200).json({msg:"isRegistered"})
-        }
-        else
-        {
-            res.status(200).json({msg:"isNotRegistered"})
-        }
-    }
-    catch(e){
-        res.status(500).json({error:err.message})
-    }
-    
-}
-
-
-//send an array of tournaments in which user is taking part
-const getCurrentTournaments=async(req,res)=>{
-
-    const user_id=req.body.user_id
-    try{
-         const user=await User.findById(user_id).populate('current_tournament_id')
-         const currentTournaments=user.current_tournament_id
-         
-         res.status(200).json(currentTournaments)
-    }
-    catch(err)
-    {
-        res.status(500).json({error:err.message})
-    }
-}
-
-
-module.exports={
-    getTournaments,
-    getTournament,
-    createTournament,
-    deleteTournament,
-    updateTournament,
-    registerUserForTournament,
-    checkRegistrationStatus,
-    getCurrentTournaments
+module.exports = {
+  checkId,
+  getTournaments,
+  getTournament,
+  createTournament,
+  updateTournament,
+  deleteTournament,
+  register,
+  cancelRegistration,
+  getMyEntries,
 }

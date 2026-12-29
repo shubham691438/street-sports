@@ -2,26 +2,27 @@ const jwt = require('jsonwebtoken')
 const User = require('../models/UserModel')
 require('dotenv').config()
 
-const requireAuth = async (req, res, next) => {
-  // verify user is authenticated
-  const { authorization } = req.headers
-
-  if (!authorization) {
-    return res.status(401).json({error: 'Authorization token required'})
-  }
-
-  const token = authorization.split(' ')[1]
-
+const findUser = async (req) => {
+  const token = req.headers.authorization?.split(' ')[1]
+  if (!token) return null
   try {
-    const { _id } = jwt.verify(token, process.env.SECRET_JWT_KEY)
-
-    req.user = await User.findOne({ _id }).select('_id')
-    next()
-
-  } catch (error) {
-    console.log(error)
-    res.status(401).json({error: 'Request is not authorized'})
+    const { id } = jwt.verify(token, process.env.SECRET_JWT_KEY)
+    return await User.findById(id).select('_id')
+  } catch {
+    return null
   }
 }
 
-module.exports = requireAuth
+// Adds req.user when someone is signed in, and carries on either way
+const readUser = async (req, res, next) => {
+  req.user = await findUser(req)
+  next()
+}
+
+const requireAuth = async (req, res, next) => {
+  req.user = await findUser(req)
+  if (!req.user) return res.status(401).json({ error: 'Please sign in first' })
+  next()
+}
+
+module.exports = { requireAuth, readUser }

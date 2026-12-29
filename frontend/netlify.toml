@@ -2,3 +2,9 @@
   from = "/api/*"
   to = "https://street-sports-backend.onrender.com/api/:splat"
   status = 200
+
+# Send every other path to the app, so refreshing or sharing an inner page works
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

@@ -1,0 +1,11 @@
+import { Link } from 'react-router-dom';
+
+const NotFound = () => (
+  <div className="wrap page empty">
+    <h1>Out of bounds</h1>
+    <p>There's no page at this address.</p>
+    <Link className="btn btn-ink" to="/tournaments">See all tournaments</Link>
+  </div>
+);
+
+export default NotFound;

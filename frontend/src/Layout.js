@@ -1,17 +1,24 @@
-import { Box } from '@mui/material'
-import React from 'react'
-import NavBar from './components/NavBar'
-import Footer from './components/Footer'
-import { Outlet } from 'react-router-dom'
+import { useEffect } from 'react';
+import { Outlet, useLocation } from 'react-router-dom';
+import NavBar from './components/NavBar';
+import Footer from './components/Footer';
 
 const Layout = () => {
-  return (
-    <Box sx={{ backgroundColor:"#25272e"}}>
-        <NavBar/>
-        <Outlet/>
-        <Footer/>
-    </Box>
-  )
-}
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
 
-export default Layout
+  return (
+    <>
+      <a className="skip" href="#main">Skip to content</a>
+      <NavBar />
+      <main id="main">
+        <Outlet />
+      </main>
+      <Footer />
+    </>
+  );
+};
+
+export default Layout;

@@ -1,81 +1,37 @@
-import { useRoutes } from 'react-router-dom';
-import Layout from './Layout'
-import Home from './pages/Home'
-import Tournaments from './pages/Tournaments'
-import Learn from './pages/Learn'
-import SportsNews from './pages/SportsNews'
-import AboutUs from './pages/AboutUs'
-import Signup from './pages/Signup'
-import Login from './pages/Login'
-import Profile from './pages/Profile.js'
-import OrganiseTournament from './pages/OrganiseTournament'
-import {useAuthContext} from './hooks/useAuthContext'
-import { Navigate } from 'react-router-dom'
-import './App.css';
-import TournamentDetailPage from './pages/TournamenetDetailPage';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import Layout from './Layout';
+import { useAuth } from './context/AuthContext';
+import Home from './pages/Home';
+import Tournaments from './pages/Tournaments';
+import TournamentDetail from './pages/TournamentDetail';
+import OrganiseTournament from './pages/OrganiseTournament';
+import Profile from './pages/Profile';
+import SignIn from './pages/SignIn';
+import AboutUs from './pages/AboutUs';
+import NotFound from './pages/NotFound';
 
+const RequireUser = ({ children }) => {
+  const { user } = useAuth();
+  const { pathname } = useLocation();
+  return user ? children : <Navigate to="/login" replace state={{ from: pathname }} />;
+};
 
-
-
-function App() {
-
-  const {user}=useAuthContext();
-  const Routes = [
-      {
-          path:'/',
-          element: <Layout/>,
-        children:[
-            {
-                index:true,
-                element:<Home/>
-            },
-            {
-                path:'/tournaments',
-                element:<Tournaments/>,
-            },
-            {
-                path:'/tournaments/:tournament_id',
-                element:<TournamentDetailPage/>
-            },
-            {
-                path:'/organise-tournament',
-                element:!user?<Login/>:<OrganiseTournament/>
-            },
-            {
-                path:'/learn',
-                element:<Learn/>
-            },
-            {
-                path:'/sports-news',
-                element:<SportsNews/>
-            },
-            {
-                path:'/about-us',
-                element:<AboutUs/>
-            },
-            {
-                path:'/signup',
-                element:!user?<Signup/>:<Navigate to='/'/>
-            },
-            {
-                path:'/login',
-                element: !user?<Login/>:<Navigate to='/'/>
-            },
-            {
-                path:'/profile',
-                element:<Profile/>
-            },
-        ]
-    },
-    
-]
-
-  let element=useRoutes(Routes);
-  return (
-   <>
-    {element}
-   </>
-  );
-}
+const App = () => (
+  <Routes>
+    <Route path="/" element={<Layout />}>
+      <Route index element={<Home />} />
+      <Route path="tournaments" element={<Tournaments />} />
+      <Route path="tournaments/:id" element={<TournamentDetail />} />
+      <Route path="organise-tournament" element={<RequireUser><OrganiseTournament /></RequireUser>} />
+      <Route path="profile" element={<RequireUser><Profile /></RequireUser>} />
+      <Route path="login" element={<SignIn />} />
+      <Route path="signup" element={<SignIn startWithSignup />} />
+      <Route path="about-us" element={<AboutUs />} />
+      <Route path="learn" element={<Navigate to="/tournaments" replace />} />
+      <Route path="sports-news" element={<Navigate to="/tournaments" replace />} />
+      <Route path="*" element={<NotFound />} />
+    </Route>
+  </Routes>
+);
 
 export default App;

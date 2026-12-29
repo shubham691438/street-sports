@@ -23,7 +23,7 @@ const socialMediaSchema = new Schema({
 const organizerSchema = new Schema({
   name: { type: String, required: true },
   email: { type: String, required: true },
-  phone: { type: String, required: true },
+  phone: { type: String, required: false },
   contact_person: { type: String, required: true },
   social_media: socialMediaSchema
 });
@@ -32,17 +32,19 @@ const participantsSchema = new Schema({
   total: { type: Number, required: false },
   registered: [{
     type:Schema.Types.ObjectId,
-    ref:'Participant'
+    ref:'User'
   }],
 });
 
 const tournamentSchema = new Schema({
+  owner: { type: Schema.Types.ObjectId, ref: 'User' },
   name: { type: String, required: true },
   description:{type:String,required: true},
   sport:{type: String, required: true},
   poster: { type: String, required: false },
   district: { type: String, required: false },
   state: { type: String, required: true },
+  venue: { type: String, required: false },
   schedule: scheduleSchema,
   organizer: organizerSchema,
   participants: participantsSchema,

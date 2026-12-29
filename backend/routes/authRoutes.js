@@ -4,7 +4,7 @@ const {
     signup,
     login,
 } = require('../controllers/authController')
-const requireAuth =require('../middleware/requireAuth')
+const { requireAuth } =require('../middleware/requireAuth')
 
 //signup post request to create a new user in db
 router.post('/signup',signup)

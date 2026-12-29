@@ -59,18 +59,15 @@ userSchema.statics.signup = async function(name,district,state,gender,dob,phone_
   if (!validator.isEmail(email)) {
     throw Error('Email not valid')
   }
-  // if (!validator.isStrongPassword(password)) {
-  //   throw Error('Password not strong enough')
-  // }
-  if(password.length<6)
+  if(typeof password !== 'string' || password.length<8)
   {
-    throw Error("minimum length of password should be 6")
+    throw Error("Use a password with at least 8 characters")
   }
   if(phone_no)
   {
-    if(phone_no.length<10)
+    if(String(phone_no).length<10)
     {
-      throw Error("minimum length of password should be 10")
+      throw Error("Phone number should have at least 10 digits")
     }
   }
 
@@ -91,18 +88,18 @@ userSchema.statics.signup = async function(name,district,state,gender,dob,phone_
 // static login method
 userSchema.statics.login = async function(email, password) {
 
-  if (!email || !password) {
+  if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) {
     throw Error('All fields must be filled')
   }
 
   const user = await this.findOne({ email })
   if (!user) {
-    throw Error('email is not signed up')
+    throw Error('Email or password is incorrect')
   }
 
   const match = await bcrypt.compare(password, user.password)
   if (!match) {
-    throw Error('Incorrect password')
+    throw Error('Email or password is incorrect')
   }
 
   return user

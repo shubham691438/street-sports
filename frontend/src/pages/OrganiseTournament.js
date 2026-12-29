@@ -1,308 +1,141 @@
-import {useState} from 'react';
-import Avatar from '@mui/material/Avatar';
-import Button from '@mui/material/Button';
-import CssBaseline from '@mui/material/CssBaseline';
-import TextField from '@mui/material/TextField';
-import FormControlLabel from '@mui/material/FormControlLabel';
-import Checkbox from '@mui/material/Checkbox';
-import Grid from '@mui/material/Grid';
-import Box from '@mui/material/Box';
-import Typography from '@mui/material/Typography';
-import Container from '@mui/material/Container';
-import { createTheme, ThemeProvider } from '@mui/material/styles';
-import { Alert } from '@mui/material';
-import DynamicFormIcon from '@mui/icons-material/DynamicForm';
-import {useRegisterTournament} from '../hooks/useRegisterTournament'
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import TournamentCard from '../components/TournamentCard';
+import { useAuth } from '../context/AuthContext';
+import { api } from '../lib/api';
+import { inputDate } from '../lib/format';
+import { SPORT_NAMES } from '../lib/sports';
 
-const theme = createTheme();
+const Field = ({ label, error, hint, children }) => (
+  <label className={error ? 'field field-bad' : 'field'}>
+    <span>{label}</span>
+    {children}
+    {error ? <em>{error}</em> : hint && <small>{hint}</small>}
+  </label>
+);
 
-export default function OrganiseTournament() {
+const validate = (f) => {
+  const e = {};
+  if (f.name.trim().length < 4) e.name = 'Give the tournament a name.';
+  if (!f.city.trim()) e.city = 'Add the city.';
+  if (!f.state.trim()) e.state = 'Add the state.';
+  if (!f.venue.trim()) e.venue = 'Add the venue so players can find it.';
+  if (!f.start) e.start = 'Choose a start date.';
+  else if (f.start < inputDate(new Date())) e.start = 'Choose a date that is not in the past.';
+  if (f.end && f.end < f.start) e.end = 'The last day must be on or after the start date.';
+  if (!(Number(f.capacity) >= 2)) e.capacity = 'Allow at least 2 entries.';
+  if (Number(f.fee) < 0) e.fee = 'The fee cannot be negative.';
+  if (f.about.trim().length < 20) e.about = 'Tell players a little more (20 characters or more).';
+  if (!/^\S+@\S+\.\S+$/.test(f.email)) e.email = 'Add an email address players can write to.';
+  return e;
+};
 
-  const {registerTournament,error,isLoading,success}=useRegisterTournament()
-  const navigate=useNavigate();
+const OrganiseTournament = () => {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const [errors, setErrors] = useState({});
+  const [failed, setFailed] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [f, setF] = useState({
+    name: '', sport: 'Badminton', city: '', state: '', venue: '', start: '', end: '', fee: '', capacity: '16',
+    first: '', second: '', third: '', about: '', eligibility: '', rules: '', host: user.name || '', email: user.email || '', phone: '',
+  });
 
-  if(success)
-  {
-    // alert("Congratulations : tournament deatils added successfully");
-    setTimeout(()=>{
-      navigate('/tournaments')
-    },2000)
-    
-  }
-  const handleSubmit = async(event) => {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    await registerTournament(data)
+  const bind = (name) => ({
+    name,
+    value: f[name],
+    'aria-invalid': Boolean(errors[name]),
+    onChange: (e) => {
+      setF({ ...f, [name]: e.target.value });
+      if (errors[name]) setErrors({ ...errors, [name]: undefined });
+    },
+  });
+
+  const toTournament = () => ({
+    name: f.name.trim(),
+    sport: f.sport,
+    city: f.city.trim(),
+    state: f.state.trim(),
+    venue: f.venue.trim(),
+    start: f.start && `${f.start}T09:00:00`,
+    end: (f.end || f.start) && `${f.end || f.start}T18:00:00`,
+    fee: Number(f.fee) || 0,
+    capacity: Number(f.capacity) || 0,
+    registered: 0,
+    prizes: { first: Number(f.first) || 0, second: Number(f.second) || 0, third: Number(f.third) || 0 },
+    about: f.about.trim(),
+    eligibility: f.eligibility.trim(),
+    rules: f.rules.split('\n').map((r) => r.trim()).filter(Boolean),
+    organiser: { name: f.host.trim() || user.name, contact: f.host.trim() || user.name, email: f.email.trim(), phone: f.phone.trim() },
+  });
+
+  const submit = async (e) => {
+    e.preventDefault();
+    const found = validate(f);
+    setErrors(found);
+    const firstBad = Object.keys(found)[0];
+    if (firstBad) {
+      e.currentTarget.elements[firstBad].focus();
+      return;
+    }
+    setBusy(true);
+    try {
+      const saved = await api.create(toTournament());
+      navigate(`/tournaments/${saved.id}`);
+    } catch (err) {
+      setFailed(err.message);
+      setBusy(false);
+    }
   };
 
   return (
-    <ThemeProvider theme={theme}>
-      <Container component="main" maxWidth="md" sx={{backgroundColor:'white'}}>
-        <CssBaseline />
-        <Box
-          sx={{
-            marginTop: 8,
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-          }}
-        >
-          <Avatar sx={{ m: 1, bgcolor: '#1adaa7' }}>
-            <DynamicFormIcon/>
-          </Avatar>
-          <Typography component="h1" variant="h5" fontWeight='bold'>
-            Organise Tournament
-          </Typography>
-          <Box component="form" noValidate  sx={{ mt: 3 }} onSubmit={handleSubmit}>
-            <Grid container spacing={2}>
-              <Grid item xs={12} sm={6}>
-                <TextField
-                  name="name"
-                  required
-                  fullWidth
-                  id="name"
-                  label="Name of Tournament"
-                  autoFocus
-                />
-              </Grid>
-              <Grid item xs={12} sm={6}>
-                <TextField
-                  required
-                  fullWidth
-                  id="sport"
-                  label="Sport"
-                  name="sport"
-                />
-              </Grid>
-              <Grid item xs={12}>
-                <TextField
-                  required
-                  fullWidth
-                  id="description"
-                  label="Descrition of Tournament"
-                  name="description"
-                />
-              </Grid>
-              
-              
-              <Grid item xs={12}>
-                <TextField
-                  required
-                  fullWidth
-                  id="eligibility_criteria"
-                  label="Eligibility Criteria"
-                  name="eligibility_criteria"
-                />
-              </Grid>
-              <Grid item xs={12}>
-                <TextField
-                  required
-                  
-                  id="participation_fee"
-                  label="Participation Fee"
-                  name="participation_fee"
-                />
-                </Grid>
-              <Grid item xs={12}><Typography color='#1adaa7' fontWeight='bold'>Location:</Typography></Grid>
-              <Grid item xs={12} sm={6}>
-                <TextField
-                  name="district"
-                  required
-                  fullWidth
-                  id="district"
-                  label="District"
-                  autoFocus
-                />
-              </Grid>
-              <Grid item xs={12} sm={6}>
-                <TextField
-                  required
-                  fullWidth
-                  id="state"
-                  label="State"
-                  name="state"
-                />
-              </Grid>
-              <Grid item xs={12}><Typography color='#1adaa7' fontWeight='bold'>Schedule:</Typography></Grid>
-              <Grid item xs={12} sm={6}>
-                <TextField
-                  name="start_date"
-                  type='date'
-                  required
-                  fullWidth
-                  id="start_date"
-                  label="Start Date"
-                  InputLabelProps={{
-                    shrink: true,
-                  }}
-                  autoFocus
-                />
-              </Grid>
-              <Grid item xs={12} sm={6}>
-                <TextField
-                  required
-                  fullWidth
-                  type='date'
-                  id="end_date"
-                  label="End Date"
-                  name="end_date"
-                  InputLabelProps={{
-                    shrink: true,
-                  }}
-                />
-              </Grid>
-              <Grid item xs={12} sm={6}>
-                <TextField
-                  required
-                  fullWidth
-                  id="duration"
-                  label="Duration"
-                  name="duration"
-                />
-              </Grid>
-            
-              <Grid item xs={12}><Typography color='#1adaa7' fontWeight='bold'>Rules (one rule in a line):</Typography></Grid>
-              <Grid item xs={12}>
-                <TextField
-                    required
-                    fullWidth
-                    name="rules"
-                    id="rules"
-                    label="Rules"
-                    multiline
-                    rows={6}
-                    defaultValue="rule 1 "
-                    />
-                </Grid>
-            <Grid item xs={12}><Typography color='#1adaa7' fontWeight='bold'>Prize Pool:</Typography></Grid>
-            <Grid item xs={12} sm={6}>
-                <TextField
-                  required
-                  type="number"
-                  name="first_place"
-                  fullWidth
-                  id="first_place"
-                  label="First Place"
-                  autoFocus
-                />
-              </Grid>
-              <Grid item xs={12} sm={6}>
-                <TextField
-                required
-                   type="number"
-                   name="second_place"
-                   fullWidth
-                   id="second_place"
-                   label="Second Place"
-                   autoFocus
-                />
-              </Grid>
-              <Grid item xs={12} sm={6}>
-                <TextField
-                   required
-                   type="number"
-                   name="third_place"
-                   fullWidth
-                   id="third_place"
-                   label="Third Place"
-                   autoFocus
-                />
-              </Grid>
-              <Grid item xs={12}><Typography color='#1adaa7' fontWeight='bold'>Organiser Details:</Typography></Grid>
-              <Grid item xs={12} sm={6}>
-                <TextField
-                  name="organiser_name"
-                  required
-                  fullWidth
-                  id="Organiser_name"
-                  label="Name"
-                  autoFocus
-                />
-              </Grid>
-              <Grid item xs={12} sm={6}>
-                <TextField
-                  required
-                  fullWidth
-                  type="email"
-                  id="email"
-                  label="Email"
-                  name="email"
-                />
-              </Grid>
-              <Grid item xs={12} sm={6}>
-                <TextField
-                type='tel'
-                  name="phone"
-                  required
-                  fullWidth
-                  id="phone"
-                  label="Phone No"
-                  autoFocus
-                />
-              </Grid>
-              <Grid item xs={12} sm={6}>
-                <TextField
-                  required
-                  fullWidth
-                  id="contact_person"
-                  label="Contact Person"
-                  name="contact_person"
-                />
-              </Grid>
-              <Grid item xs={12}><Typography color='#1adaa7' fontWeight='bold'>Social Media Links (if any):</Typography></Grid>
-              <Grid item xs={12} sm={6}>
-                <TextField
-                  name="facebook"
-                  fullWidth
-                  id="facebook"
-                  label="Facebook"
-                  autoFocus
-                />
-              </Grid>
-              <Grid item xs={12} sm={6}>
-                <TextField
-                  fullWidth
-                  id="twitter"
-                  label="Twitter"
-                  name="twitter"
-                />
-              </Grid>
-              <Grid item xs={12} sm={6}>
-                <TextField
-                  fullWidth
-                  id="instagram"
-                  label="Instagram"
-                  name="instagram"
-                />
-              </Grid>
+    <div className="wrap page organise">
+      <form onSubmit={submit} noValidate>
+        <h1>Organise a tournament</h1>
 
-              <Grid item xs={12}>
-                <FormControlLabel
-                  control={<Checkbox value="allowExtraEmails" color="primary" />}
-                  label="I want to receive Updates via email"
-                />
-              </Grid>
-            </Grid>
-            <Button
-              type="submit"
-              fullWidth
-              variant="contained"
-              sx={{ mt: 3, mb: 2 }}
-              disabled={isLoading}
-            >
-              Register Tournament
-            </Button>
-            {error && <Alert severity="error" >{error}</Alert>}
-            {success&& <Alert severity="success">{success}</Alert>}
-            <Grid container justifyContent="flex-end">
-              <Grid item>
-                
-              </Grid>
-            </Grid>
-          </Box>
-        </Box>
-      </Container>
-    </ThemeProvider>
+        <fieldset>
+          <legend>The event</legend>
+          <Field label="Tournament name" error={errors.name}><input {...bind('name')} /></Field>
+          <Field label="Sport"><select {...bind('sport')}>{SPORT_NAMES.map((s) => <option key={s}>{s}</option>)}</select></Field>
+          <Field label="About" error={errors.about}><textarea rows="4" {...bind('about')} /></Field>
+          <Field label="Who can play (optional)"><input {...bind('eligibility')} /></Field>
+          <Field label="Rules (optional)" hint="One rule per line."><textarea rows="4" {...bind('rules')} /></Field>
+        </fieldset>
+
+        <fieldset className="two">
+          <legend>When and where</legend>
+          <Field label="First day" error={errors.start}><input type="date" min={inputDate(new Date())} {...bind('start')} /></Field>
+          <Field label="Last day (optional)" error={errors.end}><input type="date" min={f.start} {...bind('end')} /></Field>
+          <Field label="Venue" error={errors.venue}><input {...bind('venue')} /></Field>
+          <Field label="City" error={errors.city}><input {...bind('city')} /></Field>
+          <Field label="State" error={errors.state}><input {...bind('state')} /></Field>
+        </fieldset>
+
+        <fieldset className="two">
+          <legend>Entries and prizes</legend>
+          <Field label="Number of entries" error={errors.capacity}><input type="number" min="2" inputMode="numeric" {...bind('capacity')} /></Field>
+          <Field label="Entry fee in ₹" error={errors.fee} hint="Leave empty if it is free."><input type="number" min="0" inputMode="numeric" {...bind('fee')} /></Field>
+          <Field label="First prize in ₹ (optional)"><input type="number" min="0" inputMode="numeric" {...bind('first')} /></Field>
+          <Field label="Second prize in ₹ (optional)"><input type="number" min="0" inputMode="numeric" {...bind('second')} /></Field>
+          <Field label="Third prize in ₹ (optional)"><input type="number" min="0" inputMode="numeric" {...bind('third')} /></Field>
+        </fieldset>
+
+        <fieldset className="two">
+          <legend>Contact</legend>
+          <Field label="Organiser name"><input {...bind('host')} /></Field>
+          <Field label="Email" error={errors.email}><input type="email" {...bind('email')} /></Field>
+        </fieldset>
+
+        {failed && <p className="notice" role="alert">{failed}</p>}
+        <button className="btn btn-ball" disabled={busy}>Publish tournament</button>
+      </form>
+
+      <aside className="preview" aria-label="Preview">
+        <h2>How players will see it</h2>
+        <TournamentCard tournament={toTournament()} preview />
+      </aside>
+    </div>
   );
-}
+};
+
+export default OrganiseTournament;
