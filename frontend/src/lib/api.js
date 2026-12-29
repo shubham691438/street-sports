@@ -14,7 +14,7 @@ const read = (key, fallback) => {
 const write = (key, value) => localStorage.setItem(key, JSON.stringify(value));
 
 const CREATED = 'ss.created';
-const JOINED = 'ss.joined'; // { tournamentId: entryName }
+const JOINED = 'ss.joined'; // { tournamentId: { name, kit, squad } }
 
 const mustBeOpen = (t) => {
   if (t.draw) throw new Error('The draw has been made, so entries are closed.');
@@ -26,7 +26,7 @@ const demo = {
   async list() {
     const joined = read(JOINED, {});
     const created = read(CREATED, []).map((t) => ({ ...t, entries: t.guests }));
-    return [...created, ...sampleTournaments()].map((t) => (joined[t.id] ? { ...t, entries: [...t.entries, joined[t.id]] } : t));
+    return [...created, ...sampleTournaments()].map((t) => (joined[t.id] ? { ...t, entries: [...t.entries, joined[t.id].name] } : t));
   },
   async get(id) {
     const found = (await demo.list()).find((t) => t.id === id);
@@ -34,7 +34,7 @@ const demo = {
     return found;
   },
   async create(t) {
-    const saved = { ...t, id: `my-${Date.now().toString(36)}`, guests: [], entries: [], draw: null, mine: true };
+    const saved = { ...t, id: `my-${Date.now().toString(36)}`, guests: [], entries: [], draw: null, desk: {}, news: [], mine: true };
     write(CREATED, [saved, ...read(CREATED, [])]);
     return saved;
   },
@@ -43,12 +43,13 @@ const demo = {
     const { [id]: gone, ...rest } = read(JOINED, {});
     write(JOINED, rest);
   },
-  async join(id, name) {
+  async join(id, entry) {
+    const { name } = entry;
     const t = await demo.get(id);
     mustBeOpen(t);
     if (t.entries.length >= t.capacity) throw new Error('This tournament is full.');
     if (t.entries.some((e) => e.toLowerCase() === name.toLowerCase())) throw new Error('That name is already entered. Try another one.');
-    write(JOINED, { ...read(JOINED, {}), [id]: name });
+    write(JOINED, { ...read(JOINED, {}), [id]: entry });
   },
   async leave(id) {
     mustBeOpen(await demo.get(id));
@@ -63,6 +64,13 @@ const demo = {
   },
   async setDraw(id, draw) {
     editCreated(id, { draw });
+  },
+  // desk: { entryName: { paid, here } }, seen by the organiser only
+  async setDesk(id, desk) {
+    editCreated(id, { desk });
+  },
+  async setNews(id, news) {
+    editCreated(id, { news });
   },
 };
 
@@ -95,6 +103,8 @@ const fromServer = (t) => ({
   entries: t.entries || [],
   guests: t.guest_entries || [],
   draw: t.draw || null,
+  desk: Object.fromEntries((t.desk || []).map(({ name, paid, here }) => [name, { paid, here }])),
+  news: t.news || [],
   prizes: { first: t.prize_pool?.first_place, second: t.prize_pool?.second_place, third: t.prize_pool?.third_place },
   about: t.description,
   eligibility: t.eligibility_criteria,
@@ -129,11 +139,14 @@ const server = {
   get: async (id) => fromServer(await request(`/tournaments/${id}`)),
   create: async (t) => fromServer(await request('/tournaments', { method: 'POST', body: toServer(t) })),
   remove: (id) => request(`/tournaments/${id}`, { method: 'DELETE' }),
-  join: (id, name) => request(`/tournaments/${id}/register`, { method: 'POST', body: { name } }),
+  join: (id, entry) => request(`/tournaments/${id}/register`, { method: 'POST', body: entry }),
   leave: (id) => request(`/tournaments/${id}/register`, { method: 'DELETE' }),
   joined: async () => (read('ss.user', null) ? (await request('/tournaments/mine/entries')).entries : {}),
   setGuests: (id, guests) => request(`/tournaments/${id}`, { method: 'PATCH', body: { guest_entries: guests } }),
   setDraw: (id, draw) => request(`/tournaments/${id}`, { method: 'PATCH', body: { draw } }),
+  setDesk: (id, desk) =>
+    request(`/tournaments/${id}`, { method: 'PATCH', body: { desk: Object.entries(desk).map(([name, d]) => ({ name, ...d })) } }),
+  setNews: (id, news) => request(`/tournaments/${id}`, { method: 'PATCH', body: { news } }),
 };
 
 export const api = USE_SERVER ? server : demo;

@@ -22,7 +22,7 @@ const AboutUs = () => (
         <span key={by}>{i > 0 && ', '}<a href={`https://unsplash.com/@${by}`}>{by}</a></span>
       ))}.
     </p>
-    <Link to="/tournaments" className="btn btn-blue">See tournaments</Link>
+    <Link to="/tournaments" className="btn btn-main">See tournaments</Link>
   </div>
 );
 

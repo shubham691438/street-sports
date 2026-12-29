@@ -22,7 +22,7 @@ const ScoreForm = ({ match, title, onSave, onClose }) => {
           </label>
         ))}
         {error && <p className="notice" role="alert">{error}</p>}
-        <button className="btn btn-blue">Save result</button>
+        <button className="btn btn-main">Save result</button>
         {isPlayed(match) && (
           <button type="button" className="btn btn-line" onClick={() => onSave(null, null)}>Clear result</button>
         )}

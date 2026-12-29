@@ -53,7 +53,7 @@ const SignIn = ({ startWithSignup = false }) => {
           </>
         )}
         {error && <p className="notice" role="alert">{error}</p>}
-        <button className="btn btn-blue" disabled={busy}>{USE_SERVER && creating ? 'Create account' : USE_SERVER ? 'Sign in' : 'Continue'}</button>
+        <button className="btn btn-main" disabled={busy}>{USE_SERVER && creating ? 'Create account' : USE_SERVER ? 'Sign in' : 'Continue'}</button>
         {USE_SERVER && (
           <button type="button" className="link-btn" onClick={() => setCreating(!creating)}>
             {creating ? 'I already have an account' : 'Create an account'}

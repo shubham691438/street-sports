@@ -2,13 +2,20 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import DrawTab from '../components/DrawTab';
 import EntryPanel from '../components/EntryPanel';
+import ManageTab from '../components/ManageTab';
 import Photo from '../components/Photo';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
-import { dateRange, isLive } from '../lib/format';
+import { dateRange, isLive, longDate } from '../lib/format';
 
 const Overview = ({ t }) => (
   <>
+    {t.news?.length > 0 && (
+      <section className="news">
+        <h2>Updates</h2>
+        {t.news.map((n) => <p key={n.at}><b>{longDate(n.at)}</b><br />{n.text}</p>)}
+      </section>
+    )}
     <dl className="facts">
       <div><dt>When</dt><dd>{dateRange(t.start, t.end)}</dd></div>
       <div><dt>Where</dt><dd>{[t.venue, t.city, t.state].filter(Boolean).join(', ')}</dd></div>
@@ -65,13 +72,13 @@ const TournamentDetail = () => {
       <div className="wrap page blank">
         <h1>Tournament not found</h1>
         <p>It may have finished or been removed.</p>
-        <Link className="btn btn-blue" to="/tournaments">See all tournaments</Link>
+        <Link className="btn btn-main" to="/tournaments">See all tournaments</Link>
       </div>
     );
   }
   if (!t) return <p className="wrap page">Loading tournament…</p>;
 
-  const tabs = { overview: 'Overview', draw: 'Draw and results', entries: `Entries (${t.entries.length})` };
+  const tabs = { overview: 'Overview', draw: 'Draw and results', entries: `Entries (${t.entries.length})`, ...(t.mine && { manage: 'Entry desk' }) };
   const tab = tabs[params.get('tab')] ? params.get('tab') : 'overview';
 
   return (
@@ -97,8 +104,9 @@ const TournamentDetail = () => {
       <div className={`wrap detail detail-${tab}`}>
         <div className="detail-main">
           {tab === 'overview' && <Overview t={t} />}
-          {tab === 'draw' && <DrawTab t={t} entry={entry} reload={load} />}
-          {tab === 'entries' && <Entries t={t} entry={entry} />}
+          {tab === 'draw' && <DrawTab t={t} entry={entry?.name} reload={load} />}
+          {tab === 'manage' && <ManageTab t={t} reload={load} />}
+          {tab === 'entries' && <Entries t={t} entry={entry?.name} />}
         </div>
         <EntryPanel t={t} user={user} entry={entry} reload={load} />
       </div>

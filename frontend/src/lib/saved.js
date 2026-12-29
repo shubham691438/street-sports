@@ -1,20 +1,8 @@
-import { useSyncExternalStore } from 'react';
+import { createStore } from './store';
 
-const KEY = 'ss.saved';
-const listeners = new Set();
-const snapshot = () => localStorage.getItem(KEY) || '[]';
-const subscribe = (fn) => {
-  listeners.add(fn);
-  return () => listeners.delete(fn);
-};
+export const savedStore = createStore('ss.saved', []);
 
-// Saved tournaments are kept in the browser and shared by every card on the page
-export const useSaved = () => {
-  const saved = JSON.parse(useSyncExternalStore(subscribe, snapshot));
-  const toggle = (id) => {
-    const next = saved.includes(id) ? saved.filter((s) => s !== id) : [...saved, id];
-    localStorage.setItem(KEY, JSON.stringify(next));
-    listeners.forEach((fn) => fn());
-  };
-  return { saved, toggle };
-};
+export const useSaved = () => ({
+  saved: savedStore.useValue(),
+  toggle: (id) => savedStore.set((list) => (list.includes(id) ? list.filter((s) => s !== id) : [...list, id])),
+});

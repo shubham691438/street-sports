@@ -38,7 +38,10 @@ const participantsSchema = new Schema({
 
 const tournamentSchema = new Schema({
   // names shown in the entry list and the draw
-  entry_names: [{ _id: false, user: { type: Schema.Types.ObjectId, ref: 'User' }, name: String }],
+  entry_names: [{ _id: false, user: { type: Schema.Types.ObjectId, ref: 'User' }, name: String, kit: String, squad: [String] }],
+  // payment and check-in for each entry, only ever sent to the owner
+  desk: [{ _id: false, name: String, paid: Boolean, here: Boolean }],
+  news: [{ _id: false, at: Date, text: String }],
   guest_entries: { type: [String], default: [] },
   draw: { type: Schema.Types.Mixed, default: null },
   owner: { type: Schema.Types.ObjectId, ref: 'User' },

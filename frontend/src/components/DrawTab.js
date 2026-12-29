@@ -50,7 +50,7 @@ const Setup = ({ t, reload }) => {
           {t.entries.length === 0 && (
             <button type="button" className="btn btn-line" onClick={() => run(() => add(SAMPLE.slice(0, t.capacity)))}>Fill with sample teams</button>
           )}
-          <button type="button" className="btn btn-blue" disabled={t.entries.length < 2} onClick={() => run(() => api.setDraw(t.id, makeDraw(shuffle(t.entries))))}>
+          <button type="button" className="btn btn-main" disabled={t.entries.length < 2} onClick={() => run(() => api.setDraw(t.id, makeDraw(shuffle(t.entries))))}>
             Make the draw
           </button>
         </div>

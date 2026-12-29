@@ -18,11 +18,20 @@ const Footer = () => (
         <Link to="/tournaments">All tournaments</Link>
         <Link to="/tournaments?open=1">Open for entries</Link>
         <Link to="/tournaments?fee=free">Free to enter</Link>
+        <Link to="/map">Map</Link>
       </nav>
+      {!USE_SERVER && (
+        <nav aria-label="Community">
+          <h2>Follow</h2>
+          <Link to="/replay">Match replay</Link>
+          <Link to="/rankings">Rankings</Link>
+          <Link to="/players">Find players</Link>
+        </nav>
+      )}
       <nav aria-label="For organisers">
         <h2>Organise</h2>
         <Link to="/organise-tournament">Create a tournament</Link>
-        <Link to="/profile">My tournaments</Link>
+        <Link to="/profile">My dashboard</Link>
         <Link to="/about-us">About</Link>
       </nav>
     </div>

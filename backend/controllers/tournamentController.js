@@ -12,15 +12,17 @@ const pick = (body) =>
 
 // Never send the list of registered users to the browser, only how many there are
 const present = (tournament, userId) => {
-  const { owner, participants, entry_names, ...rest } = tournament.toObject()
+  const { owner, participants, entry_names, desk, ...rest } = tournament.toObject()
+  const mine = Boolean(userId && owner && owner.equals(userId))
   return {
     ...rest,
+    ...(mine ? { desk } : {}),
     entries: [...(rest.guest_entries || []), ...(entry_names || []).map((e) => e.name)],
     participants: {
       total: participants?.total || 0,
       registered_count: participants?.registered?.length || 0,
     },
-    mine: Boolean(userId && owner && owner.equals(userId)),
+    mine,
   }
 }
 
@@ -81,6 +83,13 @@ const cleanNames = (names) => {
   return names.map((n) => String(n).trim().slice(0, 60)).filter(Boolean)
 }
 
+const cleanList = (list, max, toItem) => {
+  if (!Array.isArray(list) || list.length > max) {
+    throw Object.assign(new Error('That list is not valid'), { status: 400 })
+  }
+  return list.map(toItem)
+}
+
 const taken = {
   $add: [{ $size: { $ifNull: ['$participants.registered', []] } }, { $size: { $ifNull: ['$guest_entries', []] } }],
 }
@@ -89,6 +98,15 @@ const updateTournament = handle(async (req, res) => {
   const changes = pick(req.body)
   const filter = { _id: req.params.id, owner: req.user._id }
   if (req.body.draw !== undefined) changes.draw = cleanDraw(req.body.draw)
+  if (req.body.desk !== undefined) {
+    changes.desk = cleanList(req.body.desk, 1024, (d) => ({ name: String(d?.name).slice(0, 60), paid: d?.paid === true, here: d?.here === true }))
+  }
+  if (req.body.news !== undefined) {
+    changes.news = cleanList(req.body.news, 50, (n) => ({
+      at: Number.isNaN(Date.parse(n?.at)) ? new Date() : new Date(n.at),
+      text: String(n?.text || '').slice(0, 400),
+    }))
+  }
   if (req.body.guest_entries !== undefined) {
     changes.guest_entries = cleanNames(req.body.guest_entries)
     const tournament = await Tournament.findOne(filter)
@@ -118,6 +136,8 @@ const deleteTournament = handle(async (req, res) => {
 const register = handle(async (req, res) => {
   const user = await User.findById(req.user._id).select('name')
   const name = String(req.body.name || user.name || 'Player').trim().slice(0, 60)
+  const kit = /^#[0-9a-f]{6}$/i.test(req.body.kit) ? req.body.kit : undefined
+  const squad = Array.isArray(req.body.squad) ? req.body.squad.slice(0, 30).map((n) => String(n).slice(0, 60)) : []
   const tournament = await Tournament.findOneAndUpdate(
     {
       _id: req.params.id,
@@ -127,7 +147,7 @@ const register = handle(async (req, res) => {
       'participants.registered': { $ne: req.user._id },
       $expr: { $lt: [taken, '$participants.total'] },
     },
-    { $push: { 'participants.registered': req.user._id, entry_names: { user: req.user._id, name } } },
+    { $push: { 'participants.registered': req.user._id, entry_names: { user: req.user._id, name, kit, squad } } },
     { new: true }
   )
   if (!tournament) {
@@ -151,7 +171,10 @@ const getMyEntries = handle(async (req, res) => {
   const tournaments = await Tournament.find({ 'participants.registered': req.user._id }).select('entry_names')
   res.json({
     entries: Object.fromEntries(
-      tournaments.map((t) => [t.id, t.entry_names.find((e) => e.user.equals(req.user._id))?.name || 'You'])
+      tournaments.map((t) => {
+        const entry = t.entry_names.find((e) => e.user.equals(req.user._id))
+        return [t.id, { name: entry?.name || 'You', kit: entry?.kit, squad: entry?.squad || [] }]
+      })
     ),
   })
 })

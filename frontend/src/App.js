@@ -1,3 +1,4 @@
+import { lazy } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import Layout from './Layout';
 import { useAuth } from './context/AuthContext';
@@ -9,6 +10,11 @@ import Profile from './pages/Profile';
 import SignIn from './pages/SignIn';
 import AboutUs from './pages/AboutUs';
 import NotFound from './pages/NotFound';
+import { USE_SERVER } from './lib/api';
+
+const Replay = lazy(() => import('./pages/Replay'));
+const Rankings = lazy(() => import('./pages/Rankings'));
+const Players = lazy(() => import('./pages/Players'));
 
 const RequireUser = ({ children }) => {
   const { user } = useAuth();
@@ -22,6 +28,10 @@ const App = () => (
       <Route index element={<Home />} />
       <Route path="tournaments" element={<Tournaments />} />
       <Route path="tournaments/:id" element={<TournamentDetail />} />
+      <Route path="map" element={<Tournaments map />} />
+      {!USE_SERVER && <Route path="replay" element={<Replay />} />}
+      {!USE_SERVER && <Route path="rankings" element={<Rankings />} />}
+      {!USE_SERVER && <Route path="players" element={<Players />} />}
       <Route path="organise-tournament" element={<RequireUser><OrganiseTournament /></RequireUser>} />
       <Route path="profile" element={<RequireUser><Profile /></RequireUser>} />
       <Route path="login" element={<SignIn />} />

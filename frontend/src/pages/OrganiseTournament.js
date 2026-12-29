@@ -129,7 +129,7 @@ const OrganiseTournament = () => {
         </fieldset>
 
         {failed && <p className="notice" role="alert">{failed}</p>}
-        <button className="btn btn-blue" disabled={busy}>Publish tournament</button>
+        <button className="btn btn-main" disabled={busy}>Publish tournament</button>
       </form>
 
       <aside className="preview" aria-label="Preview">

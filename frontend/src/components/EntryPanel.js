@@ -1,17 +1,18 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import Dialog from './Dialog';
+import EntryPass from './EntryPass';
+import RegisterSteps from './RegisterSteps';
 import SaveButton from './SaveButton';
 import { Spots } from './TournamentCard';
 import { api } from '../lib/api';
 import { directionsUrl, downloadCalendar } from '../lib/calendar';
-import { canEnter, daysAway, money, prizeTotal, shortDates } from '../lib/format';
+import { canEnter, daysAway, money, prizeTotal } from '../lib/format';
 import { isTeamSport } from '../lib/sports';
+import { toast } from '../lib/store';
 
 const EntryPanel = ({ t, user, entry, reload }) => {
   const navigate = useNavigate();
   const [asking, setAsking] = useState(false);
-  const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const team = isTeamSport(t.sport);
@@ -20,29 +21,24 @@ const EntryPanel = ({ t, user, entry, reload }) => {
 
   const start = () => (user ? setAsking(true) : navigate('/login', { state: { from: `/tournaments/${t.id}` } }));
 
-  const run = async (action, done, fail) => {
+  const cancel = async () => {
     setBusy(true);
     try {
-      await action();
+      await api.leave(t.id);
       await reload();
-      setMessage(done);
-      return true;
+      toast('Registration cancelled');
     } catch (err) {
-      fail(err.message);
-      return false;
+      setMessage(err.message);
     } finally {
       setBusy(false);
     }
   };
 
-  const register = async (e) => {
-    e.preventDefault();
-    const name = new FormData(e.currentTarget).get('entry').trim();
-    if (!name) {
-      setError(team ? 'Enter your team name.' : 'Enter your name.');
-      return;
-    }
-    if (await run(() => api.join(t.id, name), '', setError)) setAsking(false);
+  const register = async (details) => {
+    await api.join(t.id, details);
+    await reload();
+    setAsking(false);
+    toast("You're registered");
   };
 
   const share = async () => {
@@ -50,7 +46,7 @@ const EntryPanel = ({ t, user, entry, reload }) => {
       if (navigator.share) await navigator.share({ title: t.name, url: window.location.href });
       else {
         await navigator.clipboard.writeText(window.location.href);
-        setMessage('Link copied.');
+        toast('Link copied');
       }
     } catch (err) {
       if (err.name !== 'AbortError') setMessage('Copy the link from your address bar to share it.');
@@ -62,14 +58,7 @@ const EntryPanel = ({ t, user, entry, reload }) => {
   return (
     <aside className="entry">
       {entry ? (
-        <div className="pass">
-          <p className="pass-title">You're registered</p>
-          <p className="pass-name">{entry}</p>
-          <dl>
-            <div><dt>Date</dt><dd>{shortDates(t.start, t.end)}</dd></div>
-            <div><dt>Venue</dt><dd>{t.venue}</dd></div>
-          </dl>
-        </div>
+        <EntryPass t={t} entry={entry} />
       ) : (
         <>
           <p className="entry-fee">{money(t.fee)}<small>{Number(t.fee) > 0 ? (team ? 'per team' : 'per player') : 'to enter'}</small></p>
@@ -83,9 +72,9 @@ const EntryPanel = ({ t, user, entry, reload }) => {
       <p className="entry-count"><span>{t.entries.length} of {t.capacity} entered</span> <Spots tournament={t} /></p>
 
       {entry ? (
-        <button type="button" className="btn btn-blue" onClick={() => downloadCalendar(t)}>Add to calendar</button>
+        <button type="button" className="btn btn-main" onClick={() => downloadCalendar(t)}>Add to calendar</button>
       ) : (
-        <button type="button" className="btn btn-blue" disabled={!open} onClick={start}>{open ? 'Register' : closedText}</button>
+        <button type="button" className="btn btn-main" disabled={!open} onClick={start}>{open ? 'Register' : closedText}</button>
       )}
       <div className="entry-row">
         <SaveButton id={t.id} name={t.name} withText />
@@ -93,11 +82,11 @@ const EntryPanel = ({ t, user, entry, reload }) => {
       </div>
       <a className="entry-link" href={directionsUrl(t)} target="_blank" rel="noreferrer">Get directions</a>
       {entry && !t.draw && (
-        <button type="button" className="link-btn" disabled={busy} onClick={() => run(() => api.leave(t.id), 'Your registration is cancelled.', setMessage)}>
+        <button type="button" className="link-btn" disabled={busy} onClick={cancel}>
           Cancel registration
         </button>
       )}
-      {t.mine && <Link className="entry-link" to="?tab=draw">Manage entries and scores</Link>}
+      {t.mine && <Link className="entry-link" to="?tab=manage">Open the entry desk</Link>}
       <p className="entry-msg" role="status">{message}</p>
 
       {prizes.length > 0 && (
@@ -110,26 +99,11 @@ const EntryPanel = ({ t, user, entry, reload }) => {
       {!entry && open && (
         <div className="phone-bar">
           <p><b>{money(t.fee)}</b><Spots tournament={t} /></p>
-          <button type="button" className="btn btn-blue" onClick={start}>Register now</button>
+          <button type="button" className="btn btn-main" onClick={start}>Register now</button>
         </div>
       )}
 
-      {asking && (
-        <Dialog title={`Register for ${t.name}`} onClose={() => { setAsking(false); setError(''); }}>
-          <form onSubmit={register}>
-            <label className="field">
-              <span>{team ? 'Team name' : 'Player name'}</span>
-              <input name="entry" maxLength="40" defaultValue={team ? '' : user.name} autoFocus autoComplete="off" />
-              <small>This is shown in the entry list and the draw.</small>
-            </label>
-            {error && <p className="notice" role="alert">{error}</p>}
-            <p className="pay-note">
-              {Number(t.fee) > 0 ? `Pay the ${money(t.fee)} entry fee to the organiser at the venue.` : 'This tournament is free to enter.'}
-            </p>
-            <button className="btn btn-blue" disabled={busy}>Confirm registration</button>
-          </form>
-        </Dialog>
-      )}
+      {asking && <RegisterSteps t={t} user={user} onJoin={register} onClose={() => setAsking(false)} />}
     </aside>
   );
 };

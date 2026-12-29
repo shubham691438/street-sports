@@ -6,16 +6,31 @@ Find local sports tournaments, register for them, or organise your own.
 
 ## What it does
 
-- Browse tournaments in eight sports, and search by city, venue or name
-- Filter by date and entry fee, and save the ones you like
-- Enter a team, get an entry pass, and add the event to your calendar
-- Follow live scores and results on the knockout draw
+**For players**
+
+- Browse tournaments in eight sports, by list, by day or on a map
+- Register in three steps: team name and shirt, squad with the fee split, then confirm
+- Get an entry pass with a QR code, and add the event to your calendar
+- See your next match, calendar and badges on your dashboard
+- Search everything with Ctrl or ⌘ K, in dark or light colours
+
+**For organisers**
+
 - Publish a tournament, with a live preview while you fill in the form
-- Add entries, make the draw and record scores. Winners move to the next round by themselves
+- Track payments and check-ins at the entry desk, and post updates
+- Make the draw and record scores. Winners move to the next round by themselves
+
+**For fans**
+
+- Live scores and a knockout draw
+- A 3D match replay you can turn, with a timeline, stats and a heat map
+- Rankings, and a board for finding players or a team
+
+The replay, rankings and player board use sample data, so they only show in the demo.
 
 ## Built with
 
-React and React Router on the front end. Node.js, Express and MongoDB on the back end, with JWT sign-in.
+React and React Router on the front end. Node.js, Express and MongoDB on the back end, with JWT sign-in. The map uses Leaflet with OpenStreetMap, and the 3D pitch is drawn in SVG with a small camera written for this project.
 
 ## Run it
 
@@ -41,8 +56,12 @@ Photos are from Unsplash. The photographers are credited on the About page.
 
 ## Screenshots
 
-![Tournament page](docs/tournament.jpg)
+![Match replay](docs/replay.jpg)
+
+![Map](docs/map.jpg)
+
+![Registering a team](docs/register.jpg)
+
+![Dashboard](docs/dashboard.jpg)
 
 ![Knockout draw](docs/draw.jpg)
-
-![Organise a tournament](docs/organise.jpg)
