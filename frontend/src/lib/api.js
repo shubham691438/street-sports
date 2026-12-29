@@ -14,15 +14,19 @@ const read = (key, fallback) => {
 const write = (key, value) => localStorage.setItem(key, JSON.stringify(value));
 
 const CREATED = 'ss.created';
-const ENTRIES = 'ss.entries';
+const JOINED = 'ss.joined'; // { tournamentId: entryName }
+
+const mustBeOpen = (t) => {
+  if (t.draw) throw new Error('The draw has been made, so entries are closed.');
+};
+
+const editCreated = (id, changes) => write(CREATED, read(CREATED, []).map((t) => (t.id === id ? { ...t, ...changes } : t)));
 
 const demo = {
   async list() {
-    const entries = read(ENTRIES, []);
-    return [...read(CREATED, []), ...sampleTournaments()].map((t) => ({
-      ...t,
-      registered: t.registered + (entries.includes(t.id) ? 1 : 0),
-    }));
+    const joined = read(JOINED, {});
+    const created = read(CREATED, []).map((t) => ({ ...t, entries: t.guests }));
+    return [...created, ...sampleTournaments()].map((t) => (joined[t.id] ? { ...t, entries: [...t.entries, joined[t.id]] } : t));
   },
   async get(id) {
     const found = (await demo.list()).find((t) => t.id === id);
@@ -30,24 +34,35 @@ const demo = {
     return found;
   },
   async create(t) {
-    const saved = { ...t, id: `my-${Date.now().toString(36)}`, registered: 0, mine: true };
+    const saved = { ...t, id: `my-${Date.now().toString(36)}`, guests: [], entries: [], draw: null, mine: true };
     write(CREATED, [saved, ...read(CREATED, [])]);
     return saved;
   },
   async remove(id) {
     write(CREATED, read(CREATED, []).filter((t) => t.id !== id));
-    write(ENTRIES, read(ENTRIES, []).filter((e) => e !== id));
+    const { [id]: gone, ...rest } = read(JOINED, {});
+    write(JOINED, rest);
   },
-  async join(id) {
+  async join(id, name) {
     const t = await demo.get(id);
-    if (t.registered >= t.capacity) throw new Error('This tournament is full.');
-    write(ENTRIES, [...new Set([...read(ENTRIES, []), id])]);
+    mustBeOpen(t);
+    if (t.entries.length >= t.capacity) throw new Error('This tournament is full.');
+    if (t.entries.some((e) => e.toLowerCase() === name.toLowerCase())) throw new Error('That name is already entered. Try another one.');
+    write(JOINED, { ...read(JOINED, {}), [id]: name });
   },
   async leave(id) {
-    write(ENTRIES, read(ENTRIES, []).filter((e) => e !== id));
+    mustBeOpen(await demo.get(id));
+    const { [id]: gone, ...rest } = read(JOINED, {});
+    write(JOINED, rest);
   },
-  async entries() {
-    return read(ENTRIES, []);
+  async joined() {
+    return read(JOINED, {});
+  },
+  async setGuests(id, guests) {
+    editCreated(id, { guests });
+  },
+  async setDraw(id, draw) {
+    editCreated(id, { draw });
   },
 };
 
@@ -77,7 +92,9 @@ const fromServer = (t) => ({
   end: t.schedule?.end_date,
   fee: t.participation_fee,
   capacity: t.participants?.total || 0,
-  registered: t.participants?.registered_count || 0,
+  entries: t.entries || [],
+  guests: t.guest_entries || [],
+  draw: t.draw || null,
   prizes: { first: t.prize_pool?.first_place, second: t.prize_pool?.second_place, third: t.prize_pool?.third_place },
   about: t.description,
   eligibility: t.eligibility_criteria,
@@ -112,9 +129,11 @@ const server = {
   get: async (id) => fromServer(await request(`/tournaments/${id}`)),
   create: async (t) => fromServer(await request('/tournaments', { method: 'POST', body: toServer(t) })),
   remove: (id) => request(`/tournaments/${id}`, { method: 'DELETE' }),
-  join: (id) => request(`/tournaments/${id}/register`, { method: 'POST' }),
+  join: (id, name) => request(`/tournaments/${id}/register`, { method: 'POST', body: { name } }),
   leave: (id) => request(`/tournaments/${id}/register`, { method: 'DELETE' }),
-  entries: async () => (read('ss.user', null) ? (await request('/tournaments/mine/entries')).ids : []),
+  joined: async () => (read('ss.user', null) ? (await request('/tournaments/mine/entries')).entries : {}),
+  setGuests: (id, guests) => request(`/tournaments/${id}`, { method: 'PATCH', body: { guest_entries: guests } }),
+  setDraw: (id, draw) => request(`/tournaments/${id}`, { method: 'PATCH', body: { draw } }),
 };
 
 export const api = USE_SERVER ? server : demo;

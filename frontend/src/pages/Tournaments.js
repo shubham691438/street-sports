@@ -1,17 +1,25 @@
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import ScoreStrip from '../components/ScoreStrip';
 import TournamentCard from '../components/TournamentCard';
 import { useTournaments } from '../hooks/useTournaments';
+import { canEnter } from '../lib/format';
+import { useSaved } from '../lib/saved';
 import { SPORT_NAMES } from '../lib/sports';
-import { spotsLeft } from '../lib/format';
+
+const DAY = 86400000;
+const startsWithin = (t, days) => new Date(t.start) - new Date().setHours(0, 0, 0, 0) <= days * DAY;
+const WHEN = { week: ['Next 7 days', 7], month: ['Next 30 days', 30] };
+const FEES = { free: ['Free', 0], 500: ['Up to ₹500', 500], 1000: ['Up to ₹1,000', 1000] };
 
 const Tournaments = () => {
-  const { tournaments, entries, loading, error } = useTournaments();
+  const { tournaments, joined, loading, error } = useTournaments();
+  const { saved } = useSaved();
   const [params, setParams] = useSearchParams();
-  const sport = params.get('sport') || '';
-  const q = params.get('q') || '';
-  const open = params.get('open') === '1';
-  const sort = params.get('sort') || 'date';
+  const get = (key) => params.get(key) || '';
+  const [sport, q, when, fee, sort] = ['sport', 'q', 'when', 'fee', 'sort'].map(get);
+  const open = get('open') === '1';
+  const onlySaved = get('saved') === '1';
 
   const set = (key, value) => {
     const next = new URLSearchParams(params);
@@ -20,63 +28,84 @@ const Tournaments = () => {
     setParams(next, { replace: true });
   };
 
-  const shown = useMemo(() => {
+  // Everything except the sport, so each sport button can show its own count
+  const matching = useMemo(() => {
     const text = q.trim().toLowerCase();
-    const list = tournaments.filter(
+    return tournaments.filter(
       (t) =>
-        (!sport || t.sport === sport) &&
-        (!open || spotsLeft(t) > 0) &&
+        (!open || canEnter(t)) &&
+        (!onlySaved || saved.includes(t.id)) &&
+        (!WHEN[when] || startsWithin(t, WHEN[when][1])) &&
+        (!FEES[fee] || Number(t.fee || 0) <= FEES[fee][1]) &&
         (!text || [t.name, t.city, t.state, t.venue, t.sport].join(' ').toLowerCase().includes(text))
     );
-    return sort === 'fee' ? [...list].sort((a, b) => a.fee - b.fee) : list;
-  }, [tournaments, sport, q, open, sort]);
+  }, [tournaments, saved, q, open, onlySaved, when, fee]);
+
+  const shown = matching.filter((t) => !sport || t.sport === sport);
+  if (sort === 'fee') shown.sort((a, b) => a.fee - b.fee);
+  const count = (s) => matching.filter((t) => t.sport === s).length;
 
   return (
-    <div className="wrap page">
-      <h1>Tournaments</h1>
+    <>
+      <ScoreStrip tournaments={tournaments} />
+      <div className="wrap page">
+        <h1>Tournaments</h1>
 
-      <div className="filters">
-        <label className="grow">
-          <span>City, venue or event</span>
-          <input type="search" value={q} onChange={(e) => set('q', e.target.value)} placeholder="Try Pune" />
-        </label>
-        <label>
-          <span>Sport</span>
-          <select value={sport} onChange={(e) => set('sport', e.target.value)}>
-            <option value="">Any sport</option>
-            {SPORT_NAMES.map((s) => <option key={s}>{s}</option>)}
-          </select>
-        </label>
-        <label>
-          <span>Sort by</span>
-          <select value={sort} onChange={(e) => set('sort', e.target.value === 'date' ? '' : e.target.value)}>
-            <option value="date">Soonest first</option>
-            <option value="fee">Lowest fee first</option>
-          </select>
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={open} onChange={(e) => set('open', e.target.checked ? '1' : '')} />
-          <span>Only with spots left</span>
-        </label>
-      </div>
-
-      {error && <p className="notice">{error}</p>}
-      <p className="count" role="status">
-        {loading ? 'Loading tournaments…' : `${shown.length} ${shown.length === 1 ? 'tournament' : 'tournaments'}`}
-      </p>
-
-      {!loading && !error && shown.length === 0 && (
-        <div className="empty">
-          <h2>Nothing matches those filters</h2>
-          <p>Try another city or sport.</p>
-          <button type="button" className="btn btn-ink" onClick={() => setParams({}, { replace: true })}>Clear filters</button>
+        <div className="chips" role="group" aria-label="Sport">
+          <button type="button" aria-pressed={!sport} onClick={() => set('sport', '')}>All <span>{matching.length}</span></button>
+          {SPORT_NAMES.map((s) => (
+            <button key={s} type="button" aria-pressed={sport === s} onClick={() => set('sport', sport === s ? '' : s)}>{s} <span>{count(s)}</span></button>
+          ))}
         </div>
-      )}
 
-      <div className="grid">
-        {shown.map((t) => <TournamentCard key={t.id} tournament={t} joined={entries.includes(t.id)} />)}
+        <div className="filters">
+          <label className="grow">
+            <span>City, venue or event</span>
+            <input type="search" value={q} onChange={(e) => set('q', e.target.value)} placeholder="Try Pune" />
+          </label>
+          <label>
+            <span>Date</span>
+            <select value={when} onChange={(e) => set('when', e.target.value)}>
+              <option value="">Any date</option>
+              {Object.entries(WHEN).map(([key, [label]]) => <option key={key} value={key}>{label}</option>)}
+            </select>
+          </label>
+          <label>
+            <span>Entry fee</span>
+            <select value={fee} onChange={(e) => set('fee', e.target.value)}>
+              <option value="">Any fee</option>
+              {['free', '500', '1000'].map((key) => <option key={key} value={key}>{FEES[key][0]}</option>)}
+            </select>
+          </label>
+          <label>
+            <span>Sort by</span>
+            <select value={sort} onChange={(e) => set('sort', e.target.value)}>
+              <option value="">Soonest first</option>
+              <option value="fee">Lowest fee first</option>
+            </select>
+          </label>
+        </div>
+
+        <div className="results-row">
+          <p role="status">{loading ? 'Loading tournaments…' : `${shown.length} ${shown.length === 1 ? 'tournament' : 'tournaments'}`}</p>
+          <label className="check"><input type="checkbox" checked={open} onChange={(e) => set('open', e.target.checked ? '1' : '')} />Open for entries</label>
+          <label className="check"><input type="checkbox" checked={onlySaved} onChange={(e) => set('saved', e.target.checked ? '1' : '')} />Saved</label>
+        </div>
+
+        {error && <p className="notice">{error}</p>}
+        {!loading && !error && shown.length === 0 && (
+          <div className="blank">
+            <h2>{onlySaved && saved.length === 0 ? 'Nothing saved yet' : 'Nothing matches those filters'}</h2>
+            <p>{onlySaved && saved.length === 0 ? 'Press the heart on a tournament to keep it here.' : 'Try another city, date or sport.'}</p>
+            <button type="button" className="btn btn-blue" onClick={() => setParams({}, { replace: true })}>Show all tournaments</button>
+          </div>
+        )}
+
+        <div className="grid">
+          {shown.map((t) => <TournamentCard key={t.id} tournament={t} joined={Boolean(joined[t.id])} />)}
+        </div>
       </div>
-    </div>
+    </>
   );
 };
 

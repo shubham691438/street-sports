@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import CourtArt from '../components/CourtArt';
+import Photo from '../components/Photo';
 import { useAuth } from '../context/AuthContext';
 import { USE_SERVER, login, signup } from '../lib/api';
 
@@ -33,7 +33,7 @@ const SignIn = ({ startWithSignup = false }) => {
 
   return (
     <div className="signin">
-      <CourtArt sport="Basketball" />
+      <Photo sport="Football" width={1000} eager />
       <form onSubmit={submit} className="signin-form">
         {USE_SERVER ? (
           <>
@@ -53,7 +53,7 @@ const SignIn = ({ startWithSignup = false }) => {
           </>
         )}
         {error && <p className="notice" role="alert">{error}</p>}
-        <button className="btn btn-ball" disabled={busy}>{USE_SERVER && creating ? 'Create account' : USE_SERVER ? 'Sign in' : 'Start playing'}</button>
+        <button className="btn btn-blue" disabled={busy}>{USE_SERVER && creating ? 'Create account' : USE_SERVER ? 'Sign in' : 'Continue'}</button>
         {USE_SERVER && (
           <button type="button" className="link-btn" onClick={() => setCreating(!creating)}>
             {creating ? 'I already have an account' : 'Create an account'}

@@ -33,7 +33,7 @@ const NavBar = () => {
               </button>
             </>
           ) : (
-            <Link to="/login" className="btn btn-ball btn-small">
+            <Link to="/login" className="btn btn-blue btn-small">
               Sign in
             </Link>
           )}

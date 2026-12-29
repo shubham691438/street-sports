@@ -37,6 +37,10 @@ const participantsSchema = new Schema({
 });
 
 const tournamentSchema = new Schema({
+  // names shown in the entry list and the draw
+  entry_names: [{ _id: false, user: { type: Schema.Types.ObjectId, ref: 'User' }, name: String }],
+  guest_entries: { type: [String], default: [] },
+  draw: { type: Schema.Types.Mixed, default: null },
   owner: { type: Schema.Types.ObjectId, ref: 'User' },
   name: { type: String, required: true },
   description:{type:String,required: true},

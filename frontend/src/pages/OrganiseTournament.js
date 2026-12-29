@@ -61,7 +61,8 @@ const OrganiseTournament = () => {
     end: (f.end || f.start) && `${f.end || f.start}T18:00:00`,
     fee: Number(f.fee) || 0,
     capacity: Number(f.capacity) || 0,
-    registered: 0,
+    entries: [],
+    draw: null,
     prizes: { first: Number(f.first) || 0, second: Number(f.second) || 0, third: Number(f.third) || 0 },
     about: f.about.trim(),
     eligibility: f.eligibility.trim(),
@@ -92,6 +93,7 @@ const OrganiseTournament = () => {
     <div className="wrap page organise">
       <form onSubmit={submit} noValidate>
         <h1>Organise a tournament</h1>
+        <p>Publish the event page first. Then add entries, make the draw and record scores from it.</p>
 
         <fieldset>
           <legend>The event</legend>
@@ -127,7 +129,7 @@ const OrganiseTournament = () => {
         </fieldset>
 
         {failed && <p className="notice" role="alert">{failed}</p>}
-        <button className="btn btn-ball" disabled={busy}>Publish tournament</button>
+        <button className="btn btn-blue" disabled={busy}>Publish tournament</button>
       </form>
 
       <aside className="preview" aria-label="Preview">

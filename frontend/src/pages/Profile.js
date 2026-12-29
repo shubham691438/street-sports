@@ -3,11 +3,14 @@ import TournamentCard from '../components/TournamentCard';
 import { useAuth } from '../context/AuthContext';
 import { useTournaments } from '../hooks/useTournaments';
 import { api } from '../lib/api';
+import { useSaved } from '../lib/saved';
 
 const Profile = () => {
   const { user } = useAuth();
-  const { tournaments, entries, loading, error, reload } = useTournaments();
-  const playing = tournaments.filter((t) => entries.includes(t.id));
+  const { tournaments, joined, loading, error, reload } = useTournaments();
+  const playing = tournaments.filter((t) => joined[t.id]);
+  const { saved } = useSaved();
+  const kept = tournaments.filter((t) => saved.includes(t.id));
   const organising = tournaments.filter((t) => t.mine);
 
   const remove = async (t) => {
@@ -32,6 +35,13 @@ const Profile = () => {
         )}
       </section>
 
+      {kept.length > 0 && (
+        <section className="section-tight">
+          <h2>Saved</h2>
+          <div className="grid">{kept.map((t) => <TournamentCard key={t.id} tournament={t} joined={Boolean(joined[t.id])} />)}</div>
+        </section>
+      )}
+
       <section className="section-tight">
         <h2>Organising</h2>
         {organising.length === 0 ? (
@@ -41,7 +51,10 @@ const Profile = () => {
             {organising.map((t) => (
               <div key={t.id}>
                 <TournamentCard tournament={t} />
-                <button type="button" className="link-btn danger" onClick={() => remove(t)}>Delete tournament</button>
+                <p className="card-actions">
+                  <Link to={`/tournaments/${t.id}?tab=draw`}>Entries and scores</Link>
+                  <button type="button" className="link-btn danger" onClick={() => remove(t)}>Delete tournament</button>
+                </p>
               </div>
             ))}
           </div>

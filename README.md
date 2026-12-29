@@ -7,9 +7,11 @@ Find local sports tournaments, register for them, or organise your own.
 ## What it does
 
 - Browse tournaments in eight sports, and search by city, venue or name
-- Register for a tournament, see how many spots are left, or cancel
+- Filter by date and entry fee, and save the ones you like
+- Enter a team, get an entry pass, and add the event to your calendar
+- Follow live scores and results on the knockout draw
 - Publish a tournament, with a live preview while you fill in the form
-- See the tournaments you are playing in and organising
+- Add entries, make the draw and record scores. Winners move to the next round by themselves
 
 ## Built with
 
@@ -35,8 +37,12 @@ npm start
 
 Run the front-end tests with `npm test`.
 
+Photos are from Unsplash. The photographers are credited on the About page.
+
 ## Screenshots
 
 ![Tournament page](docs/tournament.jpg)
+
+![Knockout draw](docs/draw.jpg)
 
 ![Organise a tournament](docs/organise.jpg)

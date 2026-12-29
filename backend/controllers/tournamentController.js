@@ -12,9 +12,10 @@ const pick = (body) =>
 
 // Never send the list of registered users to the browser, only how many there are
 const present = (tournament, userId) => {
-  const { owner, participants, ...rest } = tournament.toObject()
+  const { owner, participants, entry_names, ...rest } = tournament.toObject()
   return {
     ...rest,
+    entries: [...(rest.guest_entries || []), ...(entry_names || []).map((e) => e.name)],
     participants: {
       total: participants?.total || 0,
       registered_count: participants?.registered?.length || 0,
@@ -60,10 +61,45 @@ const createTournament = handle(async (req, res) => {
   }
 })
 
+// Only plain names and scores are stored, whatever else is sent
+const cleanDraw = (draw) => {
+  if (draw === null) return null
+  const name = (v) => (v == null ? null : String(v).slice(0, 60))
+  const score = (v) => (Number.isInteger(v) && v >= 0 && v < 1000 ? v : null)
+  if (!Array.isArray(draw) || !draw.length || draw.length > 10 || !draw.every((r) => Array.isArray(r) && r.length <= 512)) {
+    throw Object.assign(new Error('That draw is not valid'), { status: 400 })
+  }
+  return draw.map((round) =>
+    round.map((m) => ({ a: name(m?.a), b: name(m?.b), sa: score(m?.sa), sb: score(m?.sb), ...(m?.bye ? { bye: true } : {}) }))
+  )
+}
+
+const cleanNames = (names) => {
+  if (!Array.isArray(names) || names.length > 1024) {
+    throw Object.assign(new Error('That entry list is not valid'), { status: 400 })
+  }
+  return names.map((n) => String(n).trim().slice(0, 60)).filter(Boolean)
+}
+
+const taken = {
+  $add: [{ $size: { $ifNull: ['$participants.registered', []] } }, { $size: { $ifNull: ['$guest_entries', []] } }],
+}
+
 const updateTournament = handle(async (req, res) => {
+  const changes = pick(req.body)
+  const filter = { _id: req.params.id, owner: req.user._id }
+  if (req.body.draw !== undefined) changes.draw = cleanDraw(req.body.draw)
+  if (req.body.guest_entries !== undefined) {
+    changes.guest_entries = cleanNames(req.body.guest_entries)
+    const tournament = await Tournament.findOne(filter)
+    const registered = tournament?.participants.registered.length || 0
+    if (tournament && registered + changes.guest_entries.length > tournament.participants.total) {
+      return res.status(409).json({ error: 'That is more entries than the tournament allows' })
+    }
+  }
   const tournament = await Tournament.findOneAndUpdate(
-    { _id: req.params.id, owner: req.user._id },
-    { $set: pick(req.body) },
+    filter,
+    { $set: changes },
     { new: true, runValidators: true }
   )
   if (!tournament) return res.status(404).json({ error: 'You can only change your own tournaments' })
@@ -80,31 +116,44 @@ const deleteTournament = handle(async (req, res) => {
 // The capacity check and the update happen in one query, so two people
 // can't take the last spot at the same time
 const register = handle(async (req, res) => {
+  const user = await User.findById(req.user._id).select('name')
+  const name = String(req.body.name || user.name || 'Player').trim().slice(0, 60)
   const tournament = await Tournament.findOneAndUpdate(
     {
       _id: req.params.id,
+      draw: null,
+      'entry_names.name': { $ne: name },
+      guest_entries: { $ne: name },
       'participants.registered': { $ne: req.user._id },
-      $expr: { $lt: [{ $size: { $ifNull: ['$participants.registered', []] } }, '$participants.total'] },
+      $expr: { $lt: [taken, '$participants.total'] },
     },
-    { $push: { 'participants.registered': req.user._id } },
+    { $push: { 'participants.registered': req.user._id, entry_names: { user: req.user._id, name } } },
     { new: true }
   )
   if (!tournament) {
-    return res.status(409).json({ error: 'This tournament is full, or you are already registered' })
+    return res.status(409).json({ error: 'Entries are closed or full, or that name is already entered' })
   }
   await User.updateOne({ _id: req.user._id }, { $addToSet: { current_tournament_id: tournament._id } })
   res.json(present(tournament, req.user._id))
 })
 
 const cancelRegistration = handle(async (req, res) => {
-  await Tournament.updateOne({ _id: req.params.id }, { $pull: { 'participants.registered': req.user._id } })
+  const { matchedCount } = await Tournament.updateOne(
+    { _id: req.params.id, draw: null },
+    { $pull: { 'participants.registered': req.user._id, entry_names: { user: req.user._id } } }
+  )
+  if (!matchedCount) return res.status(409).json({ error: 'The draw has been made, so entries are closed' })
   await User.updateOne({ _id: req.user._id }, { $pull: { current_tournament_id: req.params.id } })
   res.json({ msg: 'Registration cancelled' })
 })
 
 const getMyEntries = handle(async (req, res) => {
-  const user = await User.findById(req.user._id).select('current_tournament_id')
-  res.json({ ids: user.current_tournament_id })
+  const tournaments = await Tournament.find({ 'participants.registered': req.user._id }).select('entry_names')
+  res.json({
+    entries: Object.fromEntries(
+      tournaments.map((t) => [t.id, t.entry_names.find((e) => e.user.equals(req.user._id))?.name || 'You'])
+    ),
+  })
 })
 
 module.exports = {
